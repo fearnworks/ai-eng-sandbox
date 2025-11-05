@@ -1,0 +1,26 @@
+[project]
+name = "agentenv-cli"
+version = "0.1.0"
+description = "CLI tools for AgentEnv workspace management"
+readme = "README.md"
+requires-python = ">=3.13"
+authors = [
+    { name = "AgentEnv Team" }
+]
+dependencies = [
+    "agentenv-core",
+    "click>=8.1.0",
+    "rich>=13.7.0",
+]
+
+[project.scripts]
+agentenv = "agentenv_cli.main:cli"
+
+[tool.uv.sources]
+agentenv-core = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4.2",
+    "pytest-cov>=7.0.0",
+]

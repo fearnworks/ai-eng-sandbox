@@ -1,0 +1,7 @@
+# Playwright Test Results
+test-results/
+playwright-report/
+
+# Visual regression baseline (commit these after review)
+# Uncomment to ignore baseline screenshots
+# *.png

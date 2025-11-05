@@ -1,0 +1,153 @@
+services:
+  phoenix:
+    image: arizephoenix/phoenix:latest
+    container_name: agentenv-phoenix
+    ports:
+      - "6006:6006"  # Phoenix HTTP UI and OTLP HTTP collector
+      - "4317:4317"  # OTLP gRPC collector
+    environment:
+      PHOENIX_SQL_DATABASE_URL: ${PHOENIX_SQL_DATABASE_URL}
+      PHOENIX_ENABLE_AUTH: ${PHOENIX_ENABLE_AUTH}
+      PHOENIX_SECRET: ${PHOENIX_SECRET}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - agentenv-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:6006"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  agentenv-api:
+    build:
+      context: .
+      dockerfile: app/py/agentenv-api/Dockerfile
+      target: development
+    container_name: agentenv-api
+    ports:
+      - "18500:8000"
+    environment:
+      PHOENIX_ENDPOINT: http://phoenix:6006
+      ENVIRONMENT: ${ENVIRONMENT:-dev}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      APP_NAME: AgentEnv
+    env_file:
+      - .env
+    depends_on:
+      phoenix:
+        condition: service_started
+    networks:
+      - agentenv-network
+    restart: unless-stopped
+    volumes:
+      # Mount source code for development hot-reload
+      # Read-write mounts allow uvicorn to detect file changes via inotify
+      - ./app/py/agentenv-api/src:/app/src
+      - ./app/py/agentenv-core/src:/app/core-src
+      # Mount workbench directories for file access
+      - ./.claude:/app/workbench/.claude:ro
+      - ./specs:/app/workbench/specs:ro
+
+  agentenv-agents:
+    build:
+      context: .
+      dockerfile: app/py/agentenv-agents/Dockerfile
+      target: development
+    container_name: agentenv-agents
+    ports:
+      - "8001:8001"
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      PHOENIX_ENDPOINT: http://phoenix:6006
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://phoenix:6006
+      OTEL_RESOURCE_ATTRIBUTES: service.name=agentenv-agents
+      AGENTENV_A2A_URL: http://agentenv-agents:8001
+      ENVIRONMENT: ${ENVIRONMENT:-dev}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    env_file:
+      - .env
+    depends_on:
+      phoenix:
+        condition: service_started
+    networks:
+      - agentenv-network
+    restart: unless-stopped
+    volumes:
+      - ./app/py/agentenv-agents/src:/app/src
+      - ./app/py/agentenv-core/src:/app/core-src
+      # Mount workbench directories for agent file access
+      - ./.claude:/app/workbench/.claude:ro
+      - ./specs:/app/workbench/specs:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/.well-known/agent-card.json').read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  db:
+    image: postgres:16-alpine
+    container_name: agentenv-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - phoenix_db:/var/lib/postgresql/data
+    networks:
+      - agentenv-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+      target: development
+    container_name: agentenv-frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: /api
+      VITE_APP_NAME: AgentEnv
+      VITE_ENVIRONMENT: development
+      VITE_ENABLE_OBSERVABILITY: "true"
+      VITE_PHOENIX_ENDPOINT: http://localhost:6006
+      VITE_PROXY_TARGET: http://agentenv-api:8000
+    volumes:
+      # Mount source code for HMR
+      - ./app/ts/client/src:/app/app/ts/client/src
+      - ./app/ts/client/public:/app/app/ts/client/public
+      - ./app/ts/client/index.html:/app/app/ts/client/index.html
+      - ./app/ts/client/vite.config.ts:/app/app/ts/client/vite.config.ts
+      - ./app/ts/client/tsconfig.json:/app/app/ts/client/tsconfig.json
+      - ./app/ts/client/.env.development:/app/app/ts/client/.env.development
+      - ./biome.json:/app/biome.json
+      # Named volumes to prevent host node_modules from overriding container
+      - frontend_node_modules:/app/node_modules
+      - frontend_client_node_modules:/app/app/ts/client/node_modules
+    depends_on:
+      agentenv-api:
+        condition: service_started
+    networks:
+      - agentenv-network
+    restart: unless-stopped
+
+networks:
+  agentenv-network:
+    driver: bridge
+
+volumes:
+  phoenix_db:
+    driver: local
+  frontend_node_modules:
+    driver: local
+  frontend_client_node_modules:
+    driver: local

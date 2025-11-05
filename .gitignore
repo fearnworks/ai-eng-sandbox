@@ -1,0 +1,62 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual Environments
+.venv/
+venv/
+ENV/
+env/
+
+# uv
+.uv/
+uv.lock
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# IDEs
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# Logs
+*.log
+
+# Local directories
+.local/
+
+# TypeScript / Node.js
+node_modules/
+.vite/
+coverage/
+*.tsbuildinfo
+.pnpm-store/
+.pnpm-debug.log
+playwright-report/
+test-results/
+*.generated.*
+src/api/generated/
+__screenshots__/
+__videos__/
